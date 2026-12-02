@@ -1,0 +1,202 @@
+openapi: 3.0.3
+info:
+  title: access control
+  version: 1.0.0
+x-api-errors:
+  - { code: 30001, name: GrantNotFound, message: Grant not found }
+paths:
+  /access-control/grant-access.v1:
+    post:
+      description: Grants a role to an account.
+      operationId: grantAccessV1
+      x-role: private
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GrantAccessV1Params' }
+            example:
+              accountUuid: 0f8fad5b-d9cb-469f-a165-70867728950e
+              roleUuid: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+              reason: onboarding
+              permission: read
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GrantAccessV1Result' }
+        4XX:
+          description: Client error
+          content:
+            application/json:
+              schema: { $ref: '../errors.yaml#/components/schemas/ApiError' }
+        5XX:
+          description: Server error
+          content:
+            application/json:
+              schema: { $ref: '../errors.yaml#/components/schemas/ApiError' }
+  /access-control/list-grants.v1:
+    get:
+      description: Lists all grants.
+      operationId: listGrantsV1
+      x-role: public
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ListGrantsV1Result' }
+        4XX:
+          description: Client error
+          content:
+            application/json:
+              schema: { $ref: '../errors.yaml#/components/schemas/ApiError' }
+        5XX:
+          description: Server error
+          content:
+            application/json:
+              schema: { $ref: '../errors.yaml#/components/schemas/ApiError' }
+  /access-control/revoke-access.v1:
+    post:
+      description: Revokes a grant.
+      operationId: revokeAccessV1
+      x-role: private
+      deprecated: true
+      x-replaced-by: /access-control/revoke-access.v2
+      x-deprecation-message: use revoke-access.v2, supported until 2027-06-30
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RevokeAccessV1Params' }
+      responses:
+        4XX:
+          description: Client error
+          content:
+            application/json:
+              schema: { $ref: '../errors.yaml#/components/schemas/ApiError' }
+        5XX:
+          description: Server error
+          content:
+            application/json:
+              schema: { $ref: '../errors.yaml#/components/schemas/ApiError' }
+  /access-control/revoke-access.v2:
+    post:
+      description: Revokes a grant and returns the revoked grant.
+      operationId: revokeAccessV2
+      x-role: private
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RevokeAccessV2Params' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevokeAccessV2Result' }
+        4XX:
+          description: Client error
+          content:
+            application/json:
+              schema: { $ref: '../errors.yaml#/components/schemas/ApiError' }
+        5XX:
+          description: Server error
+          content:
+            application/json:
+              schema: { $ref: '../errors.yaml#/components/schemas/ApiError' }
+  /access-control/ping.v1:
+    get:
+      description: Checks whether the system is up.
+      operationId: pingV1
+      x-role: public
+      x-lint-allow-only-200-response: true
+      responses:
+        '200':
+          description: OK
+components:
+  schemas:
+    GrantAccessV1Params:
+      type: object
+      required: [accountUuid, roleUuid, reason]
+      properties:
+        accountUuid: { type: string, format: uuid, description: The account that gets access. }
+        roleUuid: { type: string, format: uuid }
+        reason: { type: string, minLength: 3, maxLength: 200, pattern: '^[a-z ]+$' }
+        validUntilDatetime: { type: string, format: date-time }
+        startDate: { type: string, format: date }
+        dailyFromTime: { type: string, format: time }
+        tags:
+          type: array
+          minItems: 1
+          maxItems: 5
+          items: { type: string, minLength: 1 }
+        labels:
+          type: object
+          additionalProperties: { type: string }
+        meta:
+          type: object
+          additionalProperties: true
+        flags: { $ref: '#/components/schemas/GrantFlags' }
+        scope: { type: string, enum: [global, tenant] }
+        permission: { $ref: '../access-commons.yaml#/components/schemas/Permission' }
+        priority: { type: integer, format: int32, minimum: 1, maximum: 10 }
+        weight: { type: number, format: float, minimum: 0, exclusiveMinimum: true }
+        ratio: { type: number, maximum: 1, example: 0.5 }
+        notify: { type: boolean }
+        avatar: { type: string, format: byte }
+        watcherUuid:
+          type: array
+          items: { type: string, format: uuid }
+        note:
+          type: object
+          x-lint-ignore-no-nested-obj: true
+          properties:
+            text: { type: string }
+    GrantFlags:
+      type: object
+      description: Optional flags of a grant.
+      properties:
+        temporary: { type: boolean }
+        inherited: { type: boolean }
+    GrantAccessV1Result:
+      type: object
+      properties:
+        granted: { $ref: 'access-control-commons.yaml#/components/schemas/Grant' }
+        approvalRequired: { $ref: '#/components/schemas/GrantAccessV1ApprovalRequired' }
+    GrantAccessV1ApprovalRequired:
+      type: object
+      required: [approverUuid]
+      properties:
+        approverUuid:
+          type: array
+          items: { type: string, format: uuid }
+    ListGrantsV1Result:
+      type: object
+      required: [grants]
+      properties:
+        grants:
+          type: array
+          items: { $ref: 'access-control-commons.yaml#/components/schemas/Grant' }
+        byAccount: { $ref: '#/components/schemas/GrantsByAccount' }
+        fee: { $ref: '../../../common.yaml#/components/schemas/Money' }
+    GrantsByAccount:
+      type: object
+      additionalProperties:
+        type: array
+        items: { $ref: 'access-control-commons.yaml#/components/schemas/Grant' }
+    RevokeAccessV1Params:
+      type: object
+      required: [grantUuid]
+      properties:
+        grantUuid: { type: string, format: uuid }
+    RevokeAccessV2Params:
+      type: object
+      required: [grantUuid]
+      properties:
+        grantUuid: { type: string, format: uuid }
+    RevokeAccessV2Result:
+      type: object
+      required: [grant]
+      properties:
+        grant: { $ref: 'access-control-commons.yaml#/components/schemas/Grant' }
