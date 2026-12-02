@@ -105,9 +105,8 @@ func (e *validatorError) Validate(validateable ValidatedParams) *Error {
 		e.validator.Context,
 		e.validator.secret,
 		validateable,
-		slices.Clone(e.path)..., // e.path starts with the base path already, see Path
+		e.path..., // e.path starts with the base path already; Path() clones before appending
 	)
-	e.added = true
 	if err == nil {
 		return nil
 	}
