@@ -24,6 +24,10 @@ var allowedSchemaKeys = map[string]bool{
 	"x-lint-ignore-no-nested-obj": true, "x-lint-ignore-format": true,
 }
 
+// namedUnsupported are the keywords of allowedSchemaKeys that only apply to properties, items and map values
+var namedUnsupported = []string{"format", "contentEncoding", "minLength", "maxLength", "minimum", "maximum",
+	"exclusiveMinimum", "exclusiveMaximum", "minItems", "maxItems", "pattern", "items"}
+
 var allowedFormats = map[string]map[string]bool{
 	"integer": {"int32": true, "int64": true},
 	"number":  {"float": true, "double": true},
@@ -50,6 +54,9 @@ func (c *contract) indexSchemas() {
 		}
 		schemas, ok := comps.obj("schemas")
 		if !ok {
+			if comps.has("schemas") {
+				c.d.add(f.disp, "/components/schemas", "components.schemas must be a mapping")
+			}
 			continue
 		}
 		for _, name := range schemas.keys {
@@ -182,6 +189,12 @@ func (c *contract) parseNamed(n *named) {
 		return
 	}
 	c.collectExample(f, p, node, func() *typ { return &typ{kind: tRef, ref: n} })
+	// enums, maps and objects become Go types without a format or constraints, so these keywords would be dropped
+	for _, k := range namedUnsupported {
+		if node.has(k) {
+			c.d.add(f.disp, ptr(p, k), "%s is not supported on a component schema (an object, a map or a string enum)", k)
+		}
+	}
 
 	tp, hasType := node.get("type")
 	if n.kind == nkEnum {
@@ -596,19 +609,27 @@ func (c *contract) parseEnum(f *cfile, p string, v any) []string {
 			continue
 		}
 		seen[s] = true
+		// styles narrows to the case styles all values so far share; a value that shares none is reported and
+		// does not narrow it, so every later violation is reported too
 		st := enumStyles(s)
 		if styles == nil {
-			styles = st
+			if len(st) == 0 {
+				c.d.add(f.disp, p, "enum value %q uses none of the case styles UPPER_CASE, lowercase, camelCase or snake_case", s)
+			} else {
+				styles = st
+			}
 		} else {
+			common := map[string]bool{}
 			for k := range styles {
-				if !st[k] {
-					delete(styles, k)
+				if st[k] {
+					common[k] = true
 				}
 			}
-		}
-		if len(styles) == 0 {
-			c.d.add(f.disp, p, "enum value %q does not use the case style of the first value (UPPER_CASE, lowercase, camelCase or snake_case)", s)
-			styles = st
+			if len(common) == 0 {
+				c.d.add(f.disp, p, "enum value %q does not use the case style of the first value (UPPER_CASE, lowercase, camelCase or snake_case)", s)
+			} else {
+				styles = common
+			}
 		}
 		if prev, ok := consts[goName(s)]; ok {
 			c.d.add(f.disp, p, "enum values %q and %q map to the same Go constant", prev, s)

@@ -506,6 +506,22 @@ func TestViolations(t *testing.T) {
 		{"3.1 defs", ver("3.1.1", schema("Defs:\n  type: object\n  properties: { a: { type: string } }\n  $defs: {}")), "keyword $defs is not supported"},
 		{"3.1 webhooks", ver("3.1.1", func(m map[string]string) { m["role/role.yaml"] += "webhooks: {}\n" }), "webhooks is not supported"},
 		{"3.2 query", ver("3.2.0", rep("role/role.yaml", "    post:", "    query:")), "query is not supported in a path item"},
+		{"malformed 200", rep("role/role.yaml", "        '200':\n          description: OK\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/GetByUuidV1Result' }\n", "        '200': OK\n"), "responses/200: response must be a mapping"},
+		{"http requestBody mapping", rep("role/role.http.yaml", "      responses:", "      requestBody: foo\n      responses:"), "requestBody must be a mapping"},
+		{"enum format", schema("State:\n  type: string\n  format: uuid\n  enum: [notAUuid]"), "format is not supported on a component schema"},
+		{"object constraint", schema("Extra:\n  type: object\n  minLength: 3\n  properties:\n    a: { type: string }"), "minLength is not supported on a component schema"},
+		{"int32 example", prop("x: { type: integer, format: int32, example: 3000000000 }"), "must fit into integer/int32"},
+		{"float example", prop("x: { type: number, format: float, example: 1.0e+39 }"), "must fit into number/float"},
+		{"base64 example", prop("x: { type: string, format: byte, example: '!!' }"), "must be valid base64"},
+		{"duplicate predefined", errEntry("errors.yaml", `{ code: -32700, name: Parse, message: "Parse error", httpStatus: 400 }`), "error code -32700 is already used"},
+		{"replaced by same version", rep("role/role.yaml", "      x-role: private\n      requestBody", "      x-role: private\n      deprecated: true\n      x-replaced-by: /role/get-by-uuid.v1\n      x-deprecation-message: supported until 2027-01-01\n      requestBody"), "x-replaced-by /role/get-by-uuid.v1 must be a later version than v1"},
+		{"replaced by no method", rep("role/role.yaml", "      x-role: private\n      requestBody", "      x-role: private\n      deprecated: true\n      x-replaced-by: somewhere else\n      x-deprecation-message: supported until 2027-01-01\n      requestBody"), "x-replaced-by must be a method /<system>/<fn>.v<N>"},
+		{"http replaced by", rep("role/role.http.yaml", "      x-role: private", "      x-role: private\n      deprecated: true\n      x-replaced-by: /role/download-file.v1\n      x-deprecation-message: supported until 2027-01-01"), "x-replaced-by /role/download-file.v1 must be a later version than v1"},
+		{"schemas mapping", func(m map[string]string) {
+			m["role/role-commons.yaml"] = "openapi: 3.0.3\ninfo: { title: c, version: 1.0.0 }\ncomponents:\n  schemas: []\n"
+		}, "components.schemas must be a mapping"},
+		{"ts without format", prop("createdTs: { type: integer }"), "createdTs must be integer/int64"},
+		{"enum style repeated", schema("State:\n  type: string\n  enum: [fooBar, baz_qux, qux_quux]"), `"qux_quux" does not use the case style`},
 		{"3.2 streaming", ver("3.2.0", rep("role/role.yaml", "            schema: { $ref: '#/components/schemas/GetByUuidV1Params' }", "            schema: { $ref: '#/components/schemas/GetByUuidV1Params' }\n            itemSchema: { type: string }")), "streaming media types (itemSchema) are not supported"},
 	}
 	for _, tc := range cases {
@@ -524,6 +540,38 @@ func TestViolations(t *testing.T) {
 			}
 			if _, err := os.Stat(out); err == nil {
 				t.Fatal("files were written despite violations")
+			}
+		})
+	}
+
+	valid := []struct {
+		name   string
+		mutate func(map[string]string)
+	}{
+		{"response set in any order", ver("3.0.3",
+			rep("role/role.yaml", "        '200':\n          description: OK\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/GetByUuidV1Result' }\n", ""),
+			rep("role/role.yaml", "              schema: { $ref: '../errors.yaml#/components/schemas/ApiError' }\ncomponents:", "              schema: { $ref: '../errors.yaml#/components/schemas/ApiError' }\n        '200':\n          description: OK\n          content:\n            application/json:\n              schema: { $ref: '#/components/schemas/GetByUuidV1Result' }\ncomponents:"))},
+		{"RoleHttp without raw handlers", func(m map[string]string) {
+			delete(m, "role/role.http.yaml")
+			schema("RoleHttp:\n  type: object\n  properties:\n    a: { type: string }")(m)
+		}},
+		{"HttpParams name without parameters", ver("3.0.3",
+			rep("role/role.http.yaml", "paths:\n", "paths:\n  /role/status:\n    get:\n      description: Status.\n      operationId: statusV1\n      x-role: public\n      responses:\n        '200': { description: OK }\n        4XX: { description: x, content: { application/json: { schema: { $ref: '../errors.yaml#/components/schemas/ApiError' } } } }\n        5XX: { description: x, content: { application/json: { schema: { $ref: '../errors.yaml#/components/schemas/ApiError' } } } }\n"),
+			schema("StatusV1HttpParams:\n  type: object\n  properties:\n    a: { type: string }"))},
+		{"replaced by a skipped version", rep("role/role.yaml", "      x-role: private\n      requestBody", "      x-role: private\n      deprecated: true\n      x-replaced-by: /role/get-by-uuid.v3\n      x-deprecation-message: supported until 2027-01-01\n      requestBody")},
+		{"replaced by another method", rep("role/role.yaml", "      x-role: private\n      requestBody", "      x-role: private\n      deprecated: true\n      x-replaced-by: /group/find.v1\n      x-deprecation-message: supported until 2027-01-01\n      requestBody")},
+		{"http replaced by successor", rep("role/role.http.yaml", "      x-role: private", "      x-role: private\n      deprecated: true\n      x-replaced-by: /role/download-file.v2\n      x-deprecation-message: supported until 2027-01-01")},
+	}
+	for _, tc := range valid {
+		t.Run("valid: "+tc.name, func(t *testing.T) {
+			files := base()
+			tc.mutate(files)
+			mod := module(t)
+			for rel, content := range files {
+				write(t, filepath.Join(mod, "systems", rel), content)
+			}
+			if code, msg := gen(t, "generate", "-systems", filepath.Join(mod, "systems"), "-out", filepath.Join(mod, "internal")); code != 0 {
+				t.Fatalf("want success, got %d:\n%s", code, msg)
 			}
 		})
 	}
@@ -563,12 +611,16 @@ func TestCustomValidateMustApplyContract(t *testing.T) {
 	for name, tc := range map[string]struct {
 		body string
 		ok   bool
+		sig  string // the parameters and results, "(v *jonson.Validator)" if empty
 	}{
-		"applies the contract": {"p.jonsonOpenapiValidate(v)\n\tv.Path(\"uuid\").Skip()", true},
-		"no call":              {"v.Path(\"uuid\").Skip()", false},
-		"behind a branch":      {"if false {\n\t\tp.jonsonOpenapiValidate(v)\n\t}", false},
-		"on another value":     {"(&GetByUuidV1Params{}).jonsonOpenapiValidate(v)", false},
-		"in a closure":         {"_ = func() { p.jonsonOpenapiValidate(v) }", false},
+		"extra parameter":      {"p.jonsonOpenapiValidate(v)", false, "(v *jonson.Validator, extra ...bool)"},
+		"result":               {"p.jonsonOpenapiValidate(v)\n\treturn nil", false, "(v *jonson.Validator) error"},
+		"two validators":       {"p.jonsonOpenapiValidate(v)", false, "(v, w *jonson.Validator)"},
+		"applies the contract": {"p.jonsonOpenapiValidate(v)\n\tv.Path(\"uuid\").Skip()", true, ""},
+		"no call":              {"v.Path(\"uuid\").Skip()", false, ""},
+		"behind a branch":      {"if false {\n\t\tp.jonsonOpenapiValidate(v)\n\t}", false, ""},
+		"on another value":     {"(&GetByUuidV1Params{}).jonsonOpenapiValidate(v)", false, ""},
+		"in a closure":         {"_ = func() { p.jonsonOpenapiValidate(v) }", false, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			mod := module(t)
@@ -576,8 +628,12 @@ func TestCustomValidateMustApplyContract(t *testing.T) {
 			write(t, filepath.Join(systems, "errors.yaml"), errorsYaml("3.1.1"))
 			write(t, filepath.Join(systems, "role", "role.yaml"), systemYaml("role", "3.1.1"))
 			out := filepath.Join(mod, "internal")
+			sig := tc.sig
+			if sig == "" {
+				sig = "(v *jonson.Validator)"
+			}
 			write(t, filepath.Join(out, "systems", "role", "validate.go"),
-				"package role\n\nimport \"github.com/doejon/jonson\"\n\nfunc (p *GetByUuidV1Params) JonsonValidate(v *jonson.Validator) {\n\t"+tc.body+"\n}\n")
+				"package role\n\nimport \"github.com/doejon/jonson\"\n\nfunc (p *GetByUuidV1Params) JonsonValidate"+sig+" {\n\t"+tc.body+"\n}\n")
 			code, msg := gen(t, "generate", "-systems", systems, "-out", out)
 			if tc.ok {
 				if code != 0 {
@@ -585,7 +641,7 @@ func TestCustomValidateMustApplyContract(t *testing.T) {
 				}
 				return
 			}
-			if code != 1 || !strings.Contains(msg, "GetByUuidV1Params.JonsonValidate: a handwritten JonsonValidate must call jonsonOpenapiValidate(v) on its receiver") {
+			if code != 1 || !strings.Contains(msg, "GetByUuidV1Params.JonsonValidate: a handwritten JonsonValidate must ") {
 				t.Fatalf("want a convention error, got %d:\n%s", code, msg)
 			}
 			if _, err := os.Stat(filepath.Join(out, "systems", "role", genFile)); err == nil {

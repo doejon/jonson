@@ -257,13 +257,30 @@ func checkCustomValidators(c *contract, o *genOpts) {
 					o.custom[pkg] = map[string]bool{}
 				}
 				o.custom[pkg][id.Name] = true
-				if !appliesContract(fn) {
+				if !validatorSignature(fn) {
+					c.d.add(c.display(p), id.Name+".JonsonValidate",
+						"a handwritten JonsonValidate must have the signature JonsonValidate(v *jonson.Validator), so it implements jonson.ValidatedParams")
+				} else if !appliesContract(fn) {
 					c.d.add(c.display(p), id.Name+".JonsonValidate",
 						"a handwritten JonsonValidate must call jonsonOpenapiValidate(v) on its receiver as a statement of its body, so the rules of the contract apply")
 				}
 			}
 		}
 	}
+}
+
+// validatorSignature reports whether fn takes exactly one named *<pkg>.Validator and returns nothing
+func validatorSignature(fn *ast.FuncDecl) bool {
+	params := fn.Type.Params.List
+	if len(params) != 1 || len(params[0].Names) != 1 || (fn.Type.Results != nil && len(fn.Type.Results.List) > 0) {
+		return false
+	}
+	star, ok := params[0].Type.(*ast.StarExpr)
+	if !ok {
+		return false
+	}
+	sel, ok := star.X.(*ast.SelectorExpr)
+	return ok && sel.Sel.Name == "Validator"
 }
 
 // appliesContract reports whether the handwritten JonsonValidate fn calls <receiver>.jonsonOpenapiValidate(<its

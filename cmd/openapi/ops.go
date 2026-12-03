@@ -109,8 +109,9 @@ var allowedOpKeys = map[string]bool{
 	"x-lint-request-content-type": true, "x-lint-allow-only-200-response": true,
 }
 
-// common checks of an operation; returns description, role and the deprecation message
-func (c *contract) opBasics(f *cfile, p string, op *obj, rpc bool) (string, string, string) {
+// common checks of an operation; returns description, role and the deprecation message. fn and version name the
+// operation (/<system>/<fn>.v<N>); fn is "" if the operation could not be named.
+func (c *contract) opBasics(f *cfile, p string, op *obj, rpc bool, fn string, version int) (string, string, string) {
 	for _, k := range op.keys {
 		if !allowedOpKeys[k] && !(strings.HasPrefix(k, "x-") && !strings.HasPrefix(k, "x-lint-")) {
 			c.d.add(f.disp, ptr(p, k), "%s is not supported in an operation", k)
@@ -129,9 +130,17 @@ func (c *contract) opBasics(f *cfile, p string, op *obj, rpc bool) (string, stri
 	}
 	deprecated := ""
 	if op.boolean("deprecated") {
+		// a replacement of the same function must be a later version; any other method may replace it
 		replaced, _ := op.str("x-replaced-by")
-		if (rpc && !reRpcPath.MatchString(replaced)) && !strings.Contains(desc, "Replaced by") ||
-			(!rpc && replaced == "" && !strings.Contains(desc, "Replaced by")) {
+		m := reRpcPath.FindStringSubmatch(replaced)
+		switch {
+		case op.has("x-replaced-by") && m == nil:
+			c.d.add(f.disp, ptr(p, "x-replaced-by"), "x-replaced-by must be a method /<system>/<fn>.v<N>")
+		case m != nil && fn != "" && m[1] == f.system && m[2] == fn:
+			if v, _ := strconv.Atoi(m[3]); v <= version {
+				c.d.add(f.disp, ptr(p, "x-replaced-by"), "x-replaced-by %s must be a later version than v%d", replaced, version)
+			}
+		case !op.has("x-replaced-by") && !strings.Contains(desc, "Replaced by"):
 			c.d.add(f.disp, ptr(p, "deprecated"), "a deprecated operation needs x-replaced-by: /<system>/<fn>.v<N> or a description containing \"Replaced by\"")
 		}
 		msg, _ := op.str("x-deprecation-message")
@@ -178,7 +187,7 @@ func (c *contract) parseRpcPaths(f *cfile, paths *obj) {
 			continue
 		}
 		op_ := ptr(p, method)
-		desc, role, deprecated := c.opBasics(f, op_, op, true)
+		desc, role, deprecated := c.opBasics(f, op_, op, true, m[2], version)
 		r := &rpcOp{system: f.system, fn: m[2], version: version, goName: goMethod, path: path, method: method,
 			role: role, description: desc, deprecated: deprecated}
 
@@ -315,19 +324,22 @@ func (c *contract) rpcResponses(f *cfile, p string, op *obj, goMethod string) *n
 		return nil
 	}
 	p = ptr(p, "responses")
-	set := strings.Join(responses.keys, ",")
-	switch set {
-	case "200,4XX,5XX", "4XX,5XX":
-	case "200":
+	has200, hasErrs := responses.has("200"), responses.has("4XX") && responses.has("5XX")
+	switch n := len(responses.keys); {
+	case hasErrs && (n == 2 || n == 3 && has200):
+	case has200 && n == 1:
 		if !op.boolean("x-lint-allow-only-200-response") {
 			c.d.add(f.disp, p, "only 200 needs x-lint-allow-only-200-response: true")
 		}
 	default:
-		c.d.add(f.disp, p, "responses must be 200 + 4XX + 5XX, 4XX + 5XX, or only 200 (in this order), got %s", set)
+		c.d.add(f.disp, p, "responses must be 200 + 4XX + 5XX, 4XX + 5XX, or only 200, got %s", strings.Join(responses.keys, ", "))
 	}
 	c.errorResponses(f, p, responses)
 	r200, ok := responses.obj("200")
 	if !ok {
+		if has200 {
+			c.d.add(f.disp, ptr(p, "200"), "response must be a mapping")
+		}
 		return nil
 	}
 	if !r200.has("content") {
@@ -403,10 +415,8 @@ func (c *contract) parseHttpPaths(f *cfile, paths *obj) {
 			continue
 		}
 		op_ := ptr(p, method)
-		desc, role, deprecated := c.opBasics(f, op_, op, false)
-		h := &httpOp{system: f.system, path: path, segs: segs, method: strings.ToUpper(method), role: role,
-			description: desc, deprecated: deprecated}
-
+		h := &httpOp{system: f.system, path: path, segs: segs, method: strings.ToUpper(method)}
+		opFn, opVersion := "", 0
 		id, _ := op.str("operationId")
 		if !reOperation.MatchString(id) {
 			c.d.add(f.disp, ptr(op_, "operationId"), "operationId must be <fn>V<N> in camelCase")
@@ -418,12 +428,14 @@ func (c *contract) parseHttpPaths(f *cfile, paths *obj) {
 			} else {
 				h.goName = goMethod
 				h.rpcMethod = f.system + "/" + fn + ".v" + strconv.Itoa(version)
+				opFn, opVersion = fn, version
 				if prev, ok := ids[id]; ok {
 					c.d.add(f.disp, ptr(op_, "operationId"), "operationId %s is already used by %s", id, prev)
 				}
 				ids[id] = path
 			}
 		}
+		h.description, h.role, h.deprecated = c.opBasics(f, op_, op, false, opFn, opVersion)
 		h.params = c.httpParameters(f, op_, op, segs)
 		h.body, h.bodyNeeded = c.httpRequestBody(f, op_, op)
 		for _, par := range h.params {
@@ -566,6 +578,9 @@ func (c *contract) httpParameters(f *cfile, p string, op *obj, segs []segment) [
 func (c *contract) httpRequestBody(f *cfile, p string, op *obj) (*named, bool) {
 	rb, ok := op.obj("requestBody")
 	if !ok {
+		if op.has("requestBody") {
+			c.d.add(f.disp, ptr(p, "requestBody"), "requestBody must be a mapping")
+		}
 		return nil, false
 	}
 	p = ptr(p, "requestBody")
