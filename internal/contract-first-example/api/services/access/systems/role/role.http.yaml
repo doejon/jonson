@@ -1,0 +1,28 @@
+openapi: 3.1.1
+info:
+  title: role http
+  version: 1.0.0
+paths:
+  /role/assignments/{roleUuid}/export:
+    get:
+      description: Downloads the assignments of a role as CSV. A file download is no remote procedure call, so it lives in the exception file.
+      operationId: exportAssignmentsV1
+      x-role: private
+      parameters:
+        - { name: roleUuid, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: separator, in: query, schema: { type: string, enum: [comma, semicolon] } }
+      responses:
+        '200':
+          description: The assignments as CSV
+          content:
+            text/csv: {}
+        4XX:
+          description: Client error
+          content:
+            application/json:
+              schema: { $ref: '../errors.yaml#/components/schemas/ApiError' }
+        5XX:
+          description: Server error
+          content:
+            application/json:
+              schema: { $ref: '../errors.yaml#/components/schemas/ApiError' }

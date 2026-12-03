@@ -1,0 +1,49 @@
+openapi: 3.0.3
+info:
+  title: errors
+  version: 1.0.0
+components:
+  schemas:
+    ApiError:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer, format: int32 }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/ApiErrorData' }
+      x-api-errors:
+        - { code: -32700, name: Parse, message: Parse error, httpStatus: 400 }
+        - { code: -32602, name: InvalidParams, message: Invalid params, httpStatus: 400 }
+        - { code: -32601, name: MethodNotFound, message: Method not found, httpStatus: 404 }
+        - { code: -32603, name: Internal, message: Internal error, httpStatus: 500 }
+        - { code: -32000, name: ServerMethodNotAllowed, message: "Server error: method not allowed", httpStatus: 405 }
+        - { code: -32001, name: Unauthorized, message: Not authorized, httpStatus: 403 }
+        - { code: -32002, name: Unauthenticated, message: Not authenticated, httpStatus: 403 }
+        - { code: -32003, name: TooManyRequests, message: Too many requests, httpStatus: 429 }
+        - { code: -32004, name: RequestTooLarge, message: Request too large, httpStatus: 413 }
+        - { code: 20001, name: RoleNotFound, message: Role not found }
+        - { code: 20002, name: AccountNotFound, message: Account not found, httpStatus: 500 }
+    ApiErrorData:
+      type: object
+      properties:
+        path:
+          type: array
+          items: { type: string }
+        details:
+          type: array
+          items: { $ref: '#/components/schemas/ApiError' }
+        debug: { type: string }
+    ApiClientError:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer, format: int32 }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/ApiErrorData' }
+    ApiServerError:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: integer, format: int32 }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/ApiErrorData' }
