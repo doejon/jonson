@@ -1,7 +1,9 @@
 package main
 
 import (
+	"encoding/base64"
 	"fmt"
+	"math"
 	"net"
 	"net/url"
 	"path/filepath"
@@ -98,12 +100,11 @@ func (c *contract) parseErrors() {
 			p := ptr(n.ptr, "x-api-errors")
 			found := map[string]bool{}
 			for _, e := range c.parseErrorList(ef, p, n.node.m["x-api-errors"], true) {
-				pre := predefinedByCode(e.code)
-				if pre != nil {
+				add(ef, p, e)
+				if pre := predefinedByCode(e.code); pre != nil {
 					found[pre.name] = true
 					continue
 				}
-				add(ef, p, e)
 				c.errors = append(c.errors, e)
 			}
 			for _, pre := range predefinedErrors {
@@ -359,12 +360,17 @@ func (c *contract) checkIdentifiers() {
 		if main != nil {
 			disp = main.disp
 		}
-		for _, id := range []string{s.typeName, s.typeName + "Http", s.typeName + "Contract", s.typeName + "HttpContract",
-			"New" + s.typeName, "Register" + s.typeName + "Http"} {
+		ids := []string{s.typeName, s.typeName + "Contract", "New" + s.typeName}
+		if s.hasHttp {
+			ids = append(ids, s.typeName+"Http", s.typeName+"HttpContract", "Register"+s.typeName+"Http")
+		}
+		for _, id := range ids {
 			add(name, id, origin{disp, "/", "the system " + name})
 		}
 		for _, op := range s.http {
-			add(name, op.goName+"HttpParams", origin{disp, ptr("/paths", op.path), "the parameters of " + op.path})
+			if httpHasParams(op) {
+				add(name, op.goName+"HttpParams", origin{disp, ptr("/paths", op.path), "the parameters of " + op.path})
+			}
 		}
 		for _, e := range s.errors {
 			add(name, "Err"+e.name, origin{disp, "/x-api-errors", "error " + e.name})
@@ -467,17 +473,27 @@ func validateValue(v any, t *typ, at string) []string {
 		if !formatOk(t.format, s) {
 			out = append(out, where("must be a valid %s", t.format)...)
 		}
+		// encoding/json decodes []byte from standard base64
+		if _, err := base64.StdEncoding.DecodeString(s); t.kind == tBytes && err != nil {
+			out = append(out, where("must be valid base64")...)
+		}
 		return out
 	case tInt32, tInt64:
 		i, ok := v.(int)
 		if !ok {
 			return where("must be an integer")
 		}
+		if t.kind == tInt32 && (i < math.MinInt32 || i > math.MaxInt32) {
+			return where("must fit into integer/int32")
+		}
 		return checkRange(float64(i), t, where)
 	case tFloat32, tFloat64:
 		f, ok := floatPtr(v)
 		if !ok {
 			return where("must be a number")
+		}
+		if t.kind == tFloat32 && math.Abs(*f) > math.MaxFloat32 {
+			return where("must fit into number/float")
 		}
 		return checkRange(*f, t, where)
 	case tBool:

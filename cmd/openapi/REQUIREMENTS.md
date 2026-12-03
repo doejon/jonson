@@ -126,7 +126,7 @@ and streaming media types (`itemSchema`, `itemEncoding`, `prefixEncoding`). `$re
 
 ### 3.4 Responses
 
-The response set must be exactly one of these:
+The response set must be exactly one of these, in any order:
 
 - `200` + `4XX` + `5XX`, or
 - `4XX` + `5XX` only (no result), or
@@ -178,6 +178,9 @@ GrantAccessV1Result:    # exactly one of the keys is set
   `type: string` or have no type.
 - An object must have `properties`, unless it is a map (`additionalProperties: true` or
   `additionalProperties: <schema>`) or carries `x-lint-allow-empty-properties: true`.
+- A component schema takes no `format`, `contentEncoding`, `items` or constraint (`minLength`, `maxLength`,
+  `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `minItems`, `maxItems`, `pattern`): its Go type
+  could not carry them. Put them on the properties.
 - Return objects, never bare arrays. Wrap lists in a key, for example `{ users: [...] }`.
 - A schema name must not clash with a generated identifier of its package (the system type, for example `Role` in
   system `role`, or `<System>Contract`, `New<System>`, `Err<Name>`, enum constants).
@@ -217,7 +220,7 @@ sparingly.
 |---|---|
 | `uuid` or ends with `Uuid` | `string` / `uuid`. The reverse also holds: a `uuid` format requires this naming. Never use `id` + uuid. |
 | ends with `uuids` | forbidden. Use e.g. `roleUuid` (an array of uuids). |
-| `ts` or ends with `Ts` | `integer` / `int64` |
+| `ts` or ends with `Ts` | `integer` / `int64`, with an explicit `format: int64` |
 | contains `timestamp` | forbidden. Use `...Ts` (e.g. `createdTs`). |
 | `time` or ends with `Time` | `string` / `time` |
 | `datetime` or ends with `Datetime` | `string` / `date-time` |
@@ -240,7 +243,9 @@ Use explicit objects with optional keys, or separate endpoints, instead.
 
 **Examples.** Every schema example and every request and response `example`/`examples` value must validate against its schema and must not
 contain properties the schema doesn't declare. A required string must not be `""` and a required uuid must not
-be the Nil UUID, because the generated code treats both as missing (§4.4).
+be the Nil UUID, because the generated code treats both as missing (§4.4). An example must also decode into the
+generated Go type: `int32` values must fit into int32, `float` values into float32, and `byte` / `contentEncoding:
+base64` values must be standard base64. A uuid example must use the canonical hyphenated form.
 
 ### 3.6 Errors
 
@@ -284,7 +289,7 @@ The error payload follows JSON-RPC:
 
 - Errors that only one system uses go in `x-api-errors` at the **root** of that system's main `<system>.yaml`, and
   nowhere else.
-- Codes must be unique across the whole service. The range `-33000 < code ≤ -32000` is reserved for JSON-RPC and
+- Codes and names must be unique across the whole service, including the predefined errors. The range `-33000 < code ≤ -32000` is reserved for JSON-RPC and
   jonson. Only the predefined errors above may use it; your own codes must lie outside it.
 
 ### 3.7 Versioning, breaking changes, deprecation
@@ -295,8 +300,10 @@ The error payload follows JSON-RPC:
   - changing a type
 - Non-breaking changes include adding a key and removing an optional key.
 - For a breaking change, keep `.vN`, add `.v(N+1)`, and maintain both until every consumer has migrated.
-- Deprecated operations (`deprecated: true`) need either `x-replaced-by: /<system>/<fn>.v<N+1>`, or a description
-  containing "Replaced by …".
+- Deprecated operations (`deprecated: true`) need either `x-replaced-by: /<system>/<fn>.v<M>`, or a description
+  containing "Replaced by …". `x-replaced-by` may name any method. If it names the same system and function, `M`
+  must be greater than the deprecated version `N` (it may skip versions). In a `.http.yaml`, the operation's
+  `<fn>` and `<N>` come from its `operationId` (§3.8).
   - Also add `x-deprecation-message` as a single line with no line breaks, and give a removal date
     ("supported until YYYY-MM-DD").
 
@@ -525,8 +532,10 @@ func (p *Validity) JonsonValidate(v *jonson.Validator) {
 }
 ```
 
-- The generator recognizes a handwritten `JonsonValidate` in any non-test file of the package; `validate.models.go`
-  is the convention, not a requirement.
+- The generator recognizes a handwritten `JonsonValidate` in any non-test, non-generated (`*.gen.go`) file of the
+  package; `validate.models.go` is the convention, not a requirement.
+- A handwritten `JonsonValidate` must have the signature `JonsonValidate(v *jonson.Validator)`, so it implements
+  `jonson.ValidatedParams`. Otherwise the run fails.
 - A handwritten `JonsonValidate` must call `<receiver>.jonsonOpenapiValidate(<validator>)` as a statement of its
   body: not behind a branch, not in a closure, not on another value. Otherwise the run fails
   (`<file>#<Type>.JonsonValidate: a handwritten JonsonValidate must call jonsonOpenapiValidate(v) on its receiver …`),
