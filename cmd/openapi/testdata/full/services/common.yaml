@@ -1,0 +1,19 @@
+openapi: 3.0.3
+info:
+  title: global models
+  version: 1.0.0
+components:
+  schemas:
+    Money:
+      type: object
+      description: An amount of money.
+      required: [amountMinor, currency]
+      properties:
+        amountMinor:
+          type: integer
+          format: int64
+          description: The amount in the minor unit of the currency as defined by ISO 4217, e.g. 1234 with EUR is 12.34 EUR.
+        currency: { $ref: '#/components/schemas/Currency' }
+    Currency:
+      type: string
+      enum: [EUR, USD, CHF]

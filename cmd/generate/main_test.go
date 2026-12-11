@@ -6,6 +6,7 @@ import (
 	"go/parser"
 	"go/token"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -93,7 +94,7 @@ func (o *Other) LoginV1() error { return nil }
 		}
 	}
 	wtr := bytes.NewBuffer(nil)
-	writeMethodDescriptions(wtr, "account", fns)
+	writeMethodDescriptions(wtr, "account", fns, []*ast.File{f})
 	want := `
 func (*Account) JonsonMethodDescriptions() map[string]string {
 	return map[string]string{
@@ -103,5 +104,39 @@ func (*Account) JonsonMethodDescriptions() map[string]string {
 `
 	if got := wtr.String(); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestMethodDescriptionsAlreadyDeclared(t *testing.T) {
+	src := `package account
+
+type Account struct{}
+
+// GetProfileV1 returns a profile.
+func (a *Account) GetProfileV1() error { return nil }
+`
+	generated := `package account
+
+func (*Account) JonsonMethodDescriptions() map[string]string { return nil }
+`
+	fset := token.NewFileSet()
+	var files []*ast.File
+	var fns []*ast.FuncDecl
+	for i, s := range []string{src, generated} {
+		f, err := parser.ParseFile(fset, strconv.Itoa(i)+".go", s, parser.ParseComments)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, f)
+		for _, d := range f.Decls {
+			if fn, ok := d.(*ast.FuncDecl); ok && fn.Name.Name != "JonsonMethodDescriptions" {
+				fns = append(fns, fn)
+			}
+		}
+	}
+	wtr := bytes.NewBuffer(nil)
+	writeMethodDescriptions(wtr, "account", fns, files)
+	if wtr.Len() != 0 {
+		t.Fatalf("JonsonMethodDescriptions is declared already, got:\n%s", wtr.String())
 	}
 }

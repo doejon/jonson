@@ -1,0 +1,74 @@
+openapi: 3.0.3
+info:
+  title: account
+  version: 1.0.0
+paths:
+  /account/get-by-email.v1:
+    post:
+      description: Returns an account by its email address.
+      operationId: getByEmailV1
+      x-role: private
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GetByEmailV1Params' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GetByEmailV1Result' }
+              examples:
+                alice:
+                  value: { uuid: 0f8fad5b-d9cb-469f-a165-70867728950e, email: alice@example.com, permissions: [read] }
+        4XX:
+          description: Client error
+          content:
+            application/json:
+              schema: { $ref: '../errors.yaml#/components/schemas/ApiClientError' }
+        5XX:
+          description: Server error
+          content:
+            application/json:
+              schema: { $ref: '../errors.yaml#/components/schemas/ApiServerError' }
+  /account/upload-avatar.v1:
+    post:
+      description: Uploads an avatar image.
+      operationId: uploadAvatarV1
+      x-role: private
+      x-lint-request-content-type: image/png
+      requestBody:
+        content:
+          image/png: {}
+      responses:
+        4XX:
+          description: Client error
+          content:
+            application/json:
+              schema: { $ref: '../errors.yaml#/components/schemas/ApiClientError' }
+        5XX:
+          description: Server error
+          content:
+            application/json:
+              schema: { $ref: '../errors.yaml#/components/schemas/ApiServerError' }
+components:
+  schemas:
+    GetByEmailV1Params:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, minLength: 3 }
+    GetByEmailV1Result:
+      type: object
+      required: [uuid, email]
+      properties:
+        uuid: { type: string, format: uuid }
+        email: { type: string }
+        permissions:
+          type: array
+          items: { $ref: '../access-commons.yaml#/components/schemas/Permission' }
+        audit: { $ref: '../access-commons.yaml#/components/schemas/AuditInfo' }
+        settings: { $ref: '#/components/schemas/AccountSettings' }
+    AccountSettings:
+      type: object
+      x-lint-allow-empty-properties: true

@@ -1,0 +1,153 @@
+openapi: 3.1.1
+info:
+  title: role
+  version: 1.0.0
+x-api-errors:
+  - { code: 21001, name: AlreadyAssigned, message: The role is already assigned to the account }
+paths:
+  /role/create.v1:
+    post:
+      description: Creates a role with a set of permissions.
+      operationId: createV1
+      x-role: private
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateV1Params' }
+      responses:
+        '200':
+          description: The created role
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CreateV1Result' }
+        4XX:
+          description: Client error
+          content:
+            application/json:
+              schema: { $ref: '../errors.yaml#/components/schemas/ApiError' }
+        5XX:
+          description: Server error
+          content:
+            application/json:
+              schema: { $ref: '../errors.yaml#/components/schemas/ApiError' }
+  /role/assign.v1:
+    post:
+      description: Assigns a role to an account. Assigning a role that needs approval returns approvalRequired instead.
+      operationId: assignV1
+      x-role: private
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AssignV1Params' }
+      responses:
+        '200':
+          description: The assignment, or the approval it needs
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AssignV1Result' }
+        4XX:
+          description: Client error
+          content:
+            application/json:
+              schema: { $ref: '../errors.yaml#/components/schemas/ApiError' }
+        5XX:
+          description: Server error
+          content:
+            application/json:
+              schema: { $ref: '../errors.yaml#/components/schemas/ApiError' }
+  /role/list-assignments.v1:
+    post:
+      description: Lists the assignments of a role.
+      operationId: listAssignmentsV1
+      x-role: private
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ListAssignmentsV1Params' }
+      responses:
+        '200':
+          description: The assignments
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ListAssignmentsV1Result' }
+        4XX:
+          description: Client error
+          content:
+            application/json:
+              schema: { $ref: '../errors.yaml#/components/schemas/ApiError' }
+        5XX:
+          description: Server error
+          content:
+            application/json:
+              schema: { $ref: '../errors.yaml#/components/schemas/ApiError' }
+components:
+  schemas:
+    RoleInfo:
+      type: object
+      description: A named set of permissions. (A schema named Role would clash with the system type Role.)
+      required: [uuid, name, permissions, needsApproval]
+      properties:
+        uuid: { type: string, format: uuid }
+        name: { type: string }
+        permissions:
+          type: array
+          items: { $ref: '../access-commons.yaml#/components/schemas/Permission' }
+        needsApproval: { type: boolean }
+    Assignment:
+      type: object
+      description: A role assigned to an account.
+      required: [roleUuid, accountUuid, validity]
+      properties:
+        roleUuid: { type: string, format: uuid }
+        accountUuid: { type: string, format: uuid }
+        validity: { $ref: '../access-commons.yaml#/components/schemas/Validity' }
+    CreateV1Params:
+      type: object
+      required: [name, permissions]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 32 }
+        permissions:
+          type: array
+          minItems: 1
+          items: { $ref: '../access-commons.yaml#/components/schemas/Permission' }
+        needsApproval: { type: boolean }
+    CreateV1Result:
+      type: object
+      required: [role]
+      properties:
+        role: { $ref: '#/components/schemas/RoleInfo' }
+    AssignV1Params:
+      type: object
+      required: [roleUuid, accountUuid, validity]
+      properties:
+        roleUuid: { type: string, format: uuid }
+        accountUuid: { type: string, format: uuid }
+        validity: { $ref: '../access-commons.yaml#/components/schemas/Validity' }
+    AssignV1Result:
+      type: object
+      description: Exactly one of the keys is set.
+      properties:
+        assigned: { $ref: '#/components/schemas/Assignment' }
+        approvalRequired: { $ref: '#/components/schemas/AssignV1ApprovalRequired' }
+    AssignV1ApprovalRequired:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string }
+    ListAssignmentsV1Params:
+      type: object
+      required: [roleUuid]
+      properties:
+        roleUuid: { type: string, format: uuid }
+        limit: { type: integer, format: int32, minimum: 1, maximum: 100 }
+    ListAssignmentsV1Result:
+      type: object
+      required: [assignments, page]
+      properties:
+        assignments:
+          type: array
+          items: { $ref: '#/components/schemas/Assignment' }
+        page: { $ref: '../../../common.yaml#/components/schemas/PageInfo' }

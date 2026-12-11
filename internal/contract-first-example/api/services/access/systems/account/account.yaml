@@ -1,0 +1,90 @@
+openapi: 3.1.1
+info:
+  title: account
+  version: 1.0.0
+paths:
+  /account/create.v1:
+    post:
+      description: Creates an account.
+      operationId: createV1
+      x-role: private
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateV1Params' }
+            example: { email: alice@example.com, displayName: Alice }
+      responses:
+        '200':
+          description: The created account
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CreateV1Result' }
+        4XX:
+          description: Client error
+          content:
+            application/json:
+              schema: { $ref: '../errors.yaml#/components/schemas/ApiError' }
+        5XX:
+          description: Server error
+          content:
+            application/json:
+              schema: { $ref: '../errors.yaml#/components/schemas/ApiError' }
+  /account/get-by-uuid.v1:
+    post:
+      description: Returns an account by its uuid.
+      operationId: getByUuidV1
+      x-role: private
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GetByUuidV1Params' }
+      responses:
+        '200':
+          description: The account
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GetByUuidV1Result' }
+        4XX:
+          description: Client error
+          content:
+            application/json:
+              schema: { $ref: '../errors.yaml#/components/schemas/ApiError' }
+        5XX:
+          description: Server error
+          content:
+            application/json:
+              schema: { $ref: '../errors.yaml#/components/schemas/ApiError' }
+components:
+  schemas:
+    AccountInfo:
+      type: object
+      description: An account that can be granted roles.
+      required: [uuid, email, displayName, audit]
+      properties:
+        uuid: { type: string, format: uuid }
+        email: { type: string }
+        displayName: { type: string }
+        audit: { $ref: '../access-commons.yaml#/components/schemas/Audit' }
+    CreateV1Params:
+      type: object
+      required: [email, displayName]
+      properties:
+        email: { type: string, pattern: '^[^@ ]+@[^@ ]+$', description: The login of the account. }
+        displayName: { type: string, minLength: 2, maxLength: 64 }
+    CreateV1Result:
+      type: object
+      required: [account]
+      properties:
+        account: { $ref: '#/components/schemas/AccountInfo' }
+    GetByUuidV1Params:
+      type: object
+      required: [uuid]
+      properties:
+        uuid: { type: string, format: uuid }
+    GetByUuidV1Result:
+      type: object
+      required: [account]
+      properties:
+        account: { $ref: '#/components/schemas/AccountInfo' }

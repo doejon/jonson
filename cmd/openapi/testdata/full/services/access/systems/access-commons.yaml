@@ -1,0 +1,17 @@
+openapi: 3.0.3
+info:
+  title: service models
+  version: 1.0.0
+components:
+  schemas:
+    AuditInfo:
+      type: object
+      description: Who changed an entity and when.
+      required: [createdTs, createdByUuid]
+      properties:
+        createdTs: { type: integer, format: int64 }
+        createdByUuid: { type: string, format: uuid }
+        price: { $ref: '../../common.yaml#/components/schemas/Money' }
+    Permission:
+      type: string
+      enum: [read, write, admin]

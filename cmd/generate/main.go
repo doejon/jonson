@@ -303,7 +303,7 @@ func writeTypesFile(fset *token.FileSet, pkgName string, listTypes []*ast.TypeSp
 			wtr,
 			`
 // %s:%d -- %s -- %s
-var Type%s = reflect.TypeFor[*%s]()
+var Type%s = reflect.TypeFor[%s]()
 
 func Require%s(ctx *jonson.Context) %s {
 	if v := ctx.Require(Type%s).(%s); v != nil {
@@ -329,7 +329,7 @@ func Require%s(ctx *jonson.Context) %s {
 		imports = append(imports, "reflect")
 	}
 	if needsJonsonImport {
-		imports = append(imports, "github.com/doejon/jonson")
+		imports = append(imports, jonsonPath)
 	}
 
 	fContent := prependHeader(wtr, pkgName, imports...)
@@ -428,14 +428,16 @@ func writeDescriptionsFile(pkgName string, files []*ast.File, listMethods []*ast
 	for _, f := range files {
 		writeFieldDescriptions(wtr, f)
 	}
-	writeMethodDescriptions(wtr, pkgName, listMethods)
+	writeMethodDescriptions(wtr, pkgName, listMethods, files)
 	return writeFile(fNameDescriptions, prependHeader(wtr, pkgName))
 }
 
 // writeMethodDescriptions writes a JonsonMethodDescriptions method on the package's
 // system type, mapping each documented remote procedure to its doc comment, e.g. as
 // the description of an MCP tool. Systems are found like in writeProcedureFile.
-func writeMethodDescriptions(wtr *bytes.Buffer, pkgName string, listMethods []*ast.FuncDecl) {
+// Nothing is written if the system type already declares JonsonMethodDescriptions in
+// one of the files, e.g. generated from an OpenAPI contract by cmd/openapi.
+func writeMethodDescriptions(wtr *bytes.Buffer, pkgName string, listMethods []*ast.FuncDecl, files []*ast.File) {
 	var recv string
 	var entries []string
 	for _, fn := range listMethods {
@@ -459,11 +461,31 @@ func writeMethodDescriptions(wtr *bytes.Buffer, pkgName string, listMethods []*a
 		name := jonson.GetDefaultMethodName(jonson.ToKebabCase(ident.Name), method, version)
 		entries = append(entries, "\t\t"+strconv.Quote(name)+": "+strconv.Quote(text)+",\n")
 	}
-	if len(entries) == 0 {
+	if len(entries) == 0 || declaresMethod(files, recv, "JonsonMethodDescriptions") {
 		return
 	}
 	fmt.Fprintf(wtr, "\nfunc (*%s) JonsonMethodDescriptions() map[string]string {\n\treturn map[string]string{\n%s\t}\n}\n",
 		recv, strings.Join(entries, ""))
+}
+
+// declaresMethod reports whether one of the files declares the method name on *recv or recv
+func declaresMethod(files []*ast.File, recv, name string) bool {
+	for _, f := range files {
+		for _, d := range f.Decls {
+			fn, ok := d.(*ast.FuncDecl)
+			if !ok || fn.Recv == nil || len(fn.Recv.List) == 0 || fn.Name.Name != name {
+				continue
+			}
+			t := fn.Recv.List[0].Type
+			if star, ok := t.(*ast.StarExpr); ok {
+				t = star.X
+			}
+			if ident, ok := t.(*ast.Ident); ok && ident.Name == recv {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // writeFieldDescriptions writes a JonsonFieldDescriptions method for each exported,

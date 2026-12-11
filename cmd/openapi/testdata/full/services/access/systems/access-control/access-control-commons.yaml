@@ -1,0 +1,18 @@
+openapi: 3.0.3
+info:
+  title: access control models
+  version: 1.0.0
+components:
+  schemas:
+    Grant:
+      type: object
+      description: A role granted to an account.
+      required: [uuid, accountUuid, status, audit]
+      properties:
+        uuid: { type: string, format: uuid }
+        accountUuid: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/GrantStatus' }
+        audit: { $ref: '../access-commons.yaml#/components/schemas/AuditInfo' }
+    GrantStatus:
+      type: string
+      enum: [active, pendingApproval, revoked]
