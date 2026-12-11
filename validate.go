@@ -3,6 +3,7 @@ package jonson
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 )
 
@@ -104,9 +105,8 @@ func (e *validatorError) Validate(validateable ValidatedParams) *Error {
 		e.validator.Context,
 		e.validator.secret,
 		validateable,
-		append(e.validator.basePath, e.path...)...,
+		e.path..., // e.path starts with the base path already; Path() clones before appending
 	)
-	e.added = true
 	if err == nil {
 		return nil
 	}
@@ -165,7 +165,7 @@ func (e *Validator) Path(_path ...any) *validatorError {
 	}
 
 	return &validatorError{
-		path:      append(e.basePath, convertedPaths...),
+		path:      append(slices.Clone(e.basePath), convertedPaths...), // never share basePath's backing array
 		validator: e,
 
 		code:    ErrInvalidParams.Code,

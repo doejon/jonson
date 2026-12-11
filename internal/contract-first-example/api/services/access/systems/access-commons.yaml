@@ -1,0 +1,24 @@
+openapi: 3.1.1
+info:
+  title: models shared by the systems of the access service
+  version: 1.0.0
+components:
+  schemas:
+    Permission:
+      type: string
+      description: A permission granted by a role.
+      enum: [read, write, admin]
+    Audit:
+      type: object
+      description: Who created an entity and when.
+      required: [createdTs, createdByUuid]
+      properties:
+        createdTs: { type: integer, format: int64 }
+        createdByUuid: { type: string, format: uuid }
+    Validity:
+      type: object
+      description: The period in which an assignment is valid.
+      required: [validUntilDatetime]
+      properties:
+        validFromDatetime: { type: string, format: date-time, description: "Start of the period; absent means immediately." }
+        validUntilDatetime: { type: string, format: date-time, description: End of the period. }

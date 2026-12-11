@@ -1,0 +1,83 @@
+openapi: 3.0.3
+info:
+  title: access control http
+  version: 1.0.0
+paths:
+  /access-control/grants/{grantUuid}/export:
+    get:
+      description: Exports a grant as a file.
+      operationId: exportGrantV1
+      x-role: private
+      parameters:
+        - { name: grantUuid, in: path, required: true, description: The grant to export., schema: { type: string, format: uuid } }
+        - { name: format, in: query, required: true, schema: { type: string, enum: [csv, json] } }
+        - { name: limit, in: query, schema: { type: integer, format: int32, minimum: 1 } }
+        - { name: watcherUuid, in: query, schema: { type: array, items: { type: string, format: uuid } } }
+        - { name: X-Request-Id, in: header, schema: { type: string } }
+      responses:
+        '200':
+          description: The file
+          content:
+            text/csv: {}
+        4XX:
+          description: Client error
+          content:
+            application/json:
+              schema: { $ref: '../errors.yaml#/components/schemas/ApiError' }
+        5XX:
+          description: Server error
+          content:
+            application/json:
+              schema: { $ref: '../errors.yaml#/components/schemas/ApiError' }
+  /access-control/webhooks/{provider}:
+    post:
+      description: Receives events of an identity provider.
+      operationId: receiveWebhookV1
+      x-role: public
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WebhookEvent' }
+      responses:
+        '204':
+          description: Received
+        4XX:
+          description: Client error
+          content:
+            application/json:
+              schema: { $ref: '../errors.yaml#/components/schemas/ApiError' }
+        5XX:
+          description: Server error
+          content:
+            application/json:
+              schema: { $ref: '../errors.yaml#/components/schemas/ApiError' }
+  /access-control/status:
+    get:
+      description: Returns a plain text status.
+      operationId: statusV1
+      x-role: public
+      responses:
+        '200':
+          description: OK
+        4XX:
+          description: Client error
+          content:
+            application/json:
+              schema: { $ref: '../errors.yaml#/components/schemas/ApiError' }
+        5XX:
+          description: Server error
+          content:
+            application/json:
+              schema: { $ref: '../errors.yaml#/components/schemas/ApiError' }
+components:
+  schemas:
+    WebhookEvent:
+      type: object
+      x-lint-allow-snake-case: true
+      required: [event_type]
+      properties:
+        event_type: { type: string }
+        account_uuid: { type: string, format: uuid, x-lint-ignore-format: true }

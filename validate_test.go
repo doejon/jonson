@@ -3,6 +3,7 @@ package jonson
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -216,4 +217,30 @@ func TestValidate(t *testing.T) {
 		})
 	}
 
+}
+
+type nestA struct{ B nestB }
+type nestB struct{ C nestC }
+type nestC struct{}
+
+func (a *nestA) JonsonValidate(v *Validator) { v.Path("b").Validate(&a.B) }
+func (b *nestB) JonsonValidate(v *Validator) { v.Path("c").Validate(&b.C) }
+func (c *nestC) JonsonValidate(v *Validator) { v.Path("x").Message("bad") }
+
+// TestValidateNestedPath makes sure nested Validate calls neither repeat the base path nor share its backing array
+func TestValidateNestedPath(t *testing.T) {
+	ctx := NewContext(context.Background(), NewFactory(), nil)
+	for _, base := range [][]string{nil, {"p"}, make([]string, 1, 8)[:1]} {
+		err := Validate(ctx, NewDebugSecret(), &nestA{}, base...)
+		if err == nil {
+			t.Fatal("want error")
+		}
+		for err.Data != nil && len(err.Data.Details) > 0 {
+			err = err.Data.Details[0]
+		}
+		want := append(append([]string{}, base...), "b", "c", "x")
+		if err.Data == nil || !slices.Equal(err.Data.Path, want) {
+			t.Errorf("base %v: want path %v, got %+v", base, want, err.Data)
+		}
+	}
 }

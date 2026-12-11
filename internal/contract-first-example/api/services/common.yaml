@@ -1,0 +1,12 @@
+openapi: 3.1.1
+info:
+  title: global models shared by all services
+  version: 1.0.0
+components:
+  schemas:
+    PageInfo:
+      type: object
+      description: Pagination of a list.
+      required: [total]
+      properties:
+        total: { type: integer, format: int64, description: "Number of entries in total; more than returned if the list was cut at the limit." }
