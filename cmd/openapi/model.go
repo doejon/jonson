@@ -175,17 +175,17 @@ type system struct {
 	errors   []*apiError
 }
 
-type jonsonError = jonson.Error
-
 func httpStatusOf(e *jonson.Error) int {
 	return jonson.HttpStatusCode(e)
 }
 
 // predefined jonson errors, in the order of the conventions
-var predefinedErrors = []struct {
+type predefinedError struct {
 	name string
 	err  *jonson.Error
-}{
+}
+
+var predefinedErrors = []predefinedError{
 	{"Parse", jonson.ErrParse},
 	{"InvalidParams", jonson.ErrInvalidParams},
 	{"MethodNotFound", jonson.ErrMethodNotFound},
