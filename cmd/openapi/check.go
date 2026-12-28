@@ -138,16 +138,10 @@ func (c *contract) parseErrors() {
 	}
 }
 
-func predefinedByCode(code int) *struct {
-	name string
-	err  *jonsonError
-} {
-	for _, p := range predefinedErrors {
-		if p.err.Code == code {
-			return &struct {
-				name string
-				err  *jonsonError
-			}{p.name, p.err}
+func predefinedByCode(code int) *predefinedError {
+	for i := range predefinedErrors {
+		if predefinedErrors[i].err.Code == code {
+			return &predefinedErrors[i]
 		}
 	}
 	return nil
