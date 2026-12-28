@@ -1,3 +1,12 @@
+# Go binaries have no extension (`go build` names them after the directory):
+# ignore every extensionless file, keep directories and known extensionless files.
+# Must stay first: the negations below it would otherwise re-include later rules.
+*
+!*.*
+!*/
+!LICENSE
+!Makefile
+
 # If you prefer the allow list template instead of the deny list, see community template:
 # https://github.com/github/gitignore/blob/main/community/Golang/Go.AllowList.gitignore
 #
