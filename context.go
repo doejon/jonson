@@ -223,7 +223,7 @@ func (c *Context) Finalize(err error) error {
 	// return error (we might change to a more specific error code here?)
 	return ErrInternal.CloneWithData(&ErrorData{
 		Debug:   c.methodHandler.errorEncoder.Encode("context: finalization failed"),
-		Details: []*Error{},
+		Details: errs,
 	})
 }
 

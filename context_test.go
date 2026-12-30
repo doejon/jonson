@@ -2,6 +2,7 @@ package jonson
 
 import (
 	"context"
+	"reflect"
 	"testing"
 )
 
@@ -67,4 +68,24 @@ func TestClone(t *testing.T) {
 		}
 	})
 
+}
+
+type failingFinalizer struct{ err error }
+
+func (f *failingFinalizer) Finalize([]error) error { return f.err }
+
+func TestFinalizeKeepsDetails(t *testing.T) {
+	fac := NewFactory()
+	mh := NewMethodHandler(fac, NewDebugSecret(), nil)
+	ctx := NewContext(context.Background(), fac, mh)
+	ctx.StoreValue(reflect.TypeFor[*failingFinalizer](), &failingFinalizer{err: ErrUnauthorized})
+
+	err := ctx.Finalize(ErrInvalidParams)
+	jerr, ok := err.(*Error)
+	if !ok || jerr.Data == nil || len(jerr.Data.Details) != 2 {
+		t.Fatalf("expected 2 details, got %#v", err)
+	}
+	if jerr.Data.Details[0].Code != ErrInvalidParams.Code || jerr.Data.Details[1].Code != ErrUnauthorized.Code {
+		t.Fatalf("unexpected details: %v, %v", jerr.Data.Details[0], jerr.Data.Details[1])
+	}
 }
